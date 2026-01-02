@@ -2,7 +2,11 @@
 #include <string>
 #include <cassert>
 
-
+#if __cplusplus >= 202302L
+  #include <print>
+#else
+  #include <iostream>
+#endif
 
 using namespace voex;
 
@@ -14,7 +18,6 @@ int main()
     jwt.set_session_id("session-123");
 
     std::string token {jwt.generate()};
-    
 
     assert(!token.empty());
 
@@ -23,7 +26,12 @@ int main()
 
     assert(first_dot  != std::string::npos);
     assert(second_dot != std::string::npos);
-    std::println("JWT:{}", token);
+
+#if __cplusplus >= 202302L
+    std::println("{}", token);
+#else
+    std::cout << token << std::endl;
+#endif
 
   }
   return 0;

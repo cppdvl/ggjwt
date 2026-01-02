@@ -1,6 +1,5 @@
 #ifndef __JWT_H__
 #define __JWT_H__
-#include <print>
 
 #include <string>
 #include <vector>
@@ -24,14 +23,16 @@ public:
     session_id_ = session_id; 
   }
 
+  /**
+   * @brief Generate a JWT token
+   * @return The JWT token
+   */
   std::string generate();
+
 private:
-  std::string build_header();
-  std::string build_payload();
-  std::string sign(std::string_view signing_input);
   std::optional<std::string> compute_hmac_sha256(std::string_view msg);
-  
   std::string base64url_encode(std::string_view data);
+  std::string build_payload();
   inline static std::string secret_{};
   std::string session_id_{};
 };

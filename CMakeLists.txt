@@ -1,10 +1,16 @@
 cmake_minimum_required(VERSION 3.25)
 project(ggjwt)
 
-set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_BUILD_TYPE Debug)
 set(CMAKE_EXPORT_COMPILE_COMMANDS True)
 set(CMAKE_VERBOSE_BUILD True)
+
+option(GGJWT_DEBUG "Enable debug output" OFF)
+if(GGJWT_DEBUG)
+  add_compile_definitions(GGJWT_DEBUG=1)
+  message(STATUS "GGJWT_DEBUG enabled")
+endif()
 
 add_library(ssl STATIC IMPORTED)
 add_library(crypto STATIC IMPORTED)
@@ -45,8 +51,8 @@ endif()
 enable_testing()
 
 add_executable(jwt_gtest tests/JWT_test.cpp)
-target_include_directories(jwt_gtest PRIVATE ${CMAKE_SOURCE_DIR}/src)
-target_link_libraries(jwt_gtest PRIVATE ggjwt GTest::gtest GTest::gtest_main)
+target_include_directories(jwt_gtest PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_BINARY_DIR}/_deps/googletest-src/googletest/include)
+target_link_libraries(jwt_gtest PRIVATE ggjwt ${CMAKE_BINARY_DIR}/lib/libgtest.a ${CMAKE_BINARY_DIR}/lib/libgtest_main.a)
 
 include(GoogleTest)
 gtest_discover_tests(jwt_gtest)

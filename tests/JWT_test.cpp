@@ -16,6 +16,13 @@ protected:
   }
 };
 
+TEST_F(JWTTest, HeaderGoodTokenGenerated) {
+  JWT jwt;
+  jwt.set_session_id("test-session-001");
+  std::string token = jwt.generate();
+  EXPECT_EQ(token.substr(0, token.find('.')), "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9");
+}
+
 TEST_F(JWTTest, GenerateProducesNonEmptyToken) {
   JWT jwt;
   jwt.set_session_id("test-session-001");
