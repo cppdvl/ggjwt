@@ -222,17 +222,21 @@ voex::JWTDebug::EncodeOp voex::JWT::base64url_encode_debug(std::string_view data
   return op;
 }
 #endif
+
 std::string voex::JWT::base64url_encode(std::string_view data){
-  
-  std::string charset {"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"};
-  std::string acc;
-  auto shiftindex = 0;
-  for(int index = 0; index <= static_cast<int>(data.size()); ++shiftindex){
+
+  auto pdata = reinterpret_cast<const unsigned char*>(data.data());
+
+  std::string acc; auto shiftindex = 0; const auto end = data.size();
+  for(auto index = 0; index <= end; ++shiftindex){
+
     shiftindex %= 4;
-    auto val0 = static_cast<unsigned char>(data[index]); val0 >>= 2 * shiftindex + 2;
-    auto val1 = index ? static_cast<unsigned char>(data[index-1]) : 0; val1 <<= 6 - 2 * shiftindex;
-    acc += charset[0x3f & (val0 | val1)];
-    index += shiftindex != 3 || index == static_cast<int>(data.size()) ? 1 : 0;
+    auto val0 = pdata[index] >> (2 * shiftindex + 2);
+    auto val1 = index ? pdata[index-1] << (6 - 2 * shiftindex) : 0;
+
+    acc += std::string{"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"}[0x3f & (val0 | val1)];
+
+    index += shiftindex != 3 || index == end ? 1 : 0;
   }
   return acc;
 }

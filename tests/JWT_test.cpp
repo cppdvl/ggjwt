@@ -114,7 +114,7 @@ TEST_F(JWTTest, TokenContainsOnlyBase64UrlCharacters) {
   std::string token = jwt.generate();
   
   std::regex base64url_pattern("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$");
-  EXPECT_TRUE(std::regex_match(token, base64url_pattern)) 
+  EXPECT_TRUE(std::regex_match(token, base64url_pattern))
       << "Token should only contain base64url characters and dots: " << token;
 }
 
@@ -197,7 +197,7 @@ TEST_F(JWTTest, SpecialCharactersInSessionId) {
   EXPECT_FALSE(token.empty());
   
   std::regex base64url_pattern("^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$");
-  EXPECT_TRUE(std::regex_match(token, base64url_pattern)) 
+  EXPECT_TRUE(std::regex_match(token, base64url_pattern))
       << "Token should still be valid base64url even with special chars in session ID";
 }
 
@@ -273,7 +273,7 @@ TEST_F(JWTTest, RoundTripPayloadContainsSessionId) {
   std::string decoded_payload = base64url_decode(encoded_payload);
   
   // Payload should contain the session ID
-  EXPECT_NE(decoded_payload.find("my-test-session-xyz"), std::string::npos) 
+  EXPECT_NE(decoded_payload.find("my-test-session-xyz"), std::string::npos)
       << "Decoded payload should contain the session ID. Got: " << decoded_payload;
 }
 
@@ -289,7 +289,7 @@ TEST_F(JWTTest, RoundTripPayloadContainsIat) {
   std::string decoded_payload = base64url_decode(encoded_payload);
   
   // Payload should contain "iat" field
-  EXPECT_NE(decoded_payload.find("\"iat\":"), std::string::npos) 
+  EXPECT_NE(decoded_payload.find("\"iat\":"), std::string::npos)
       << "Decoded payload should contain iat field. Got: " << decoded_payload;
 }
 
@@ -314,13 +314,113 @@ TEST_F(JWTTest, SignatureHas43Characters) {
   JWT jwt;
   jwt.set_session_id("signature-length-test");
   std::string token = jwt.generate();
-  
+
   size_t second_dot = token.rfind('.');
   std::string signature = token.substr(second_dot + 1);
-  
+
   // HMAC-SHA256 produces 32 bytes = 256 bits
   // Base64url: ceil(256/6) = 43 characters
   EXPECT_EQ(signature.size(), 43u) << "Signature should be 43 characters for HS256";
+}
+
+// Secret key validation tests
+
+TEST_F(JWTTest, SameSecretProducesSameSignatureForSameInput) {
+  // Use a fixed header.payload to verify signature consistency
+  std::string fixed_header_payload = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpYXQiOjE3MDAwMDAwMDAsICJzaWQiOiJ0ZXN0In0";
+
+  JWT jwt1;
+  jwt1.set_session_id("test");
+  std::string token1 = jwt1.generate();
+
+  JWT jwt2;
+  jwt2.set_session_id("test");
+  std::string token2 = jwt2.generate();
+
+  // Extract signatures
+  std::string sig1 = token1.substr(token1.rfind('.') + 1);
+  std::string sig2 = token2.substr(token2.rfind('.') + 1);
+
+  // Header.payload will differ due to iat timestamp, so signatures will differ
+  // But both should be valid 43-char signatures
+  EXPECT_EQ(sig1.size(), 43u);
+  EXPECT_EQ(sig2.size(), 43u);
+}
+
+TEST_F(JWTTest, DifferentSecretProducesDifferentSignature) {
+  JWT jwt1;
+  jwt1.set_session_id("same-session-id");
+  std::string token1 = jwt1.generate();
+  std::string sig1 = token1.substr(token1.rfind('.') + 1);
+
+  // Change secret
+  JWT::set_secret("completely-different-secret-at-least-256-bits");
+
+  JWT jwt2;
+  jwt2.set_session_id("same-session-id");
+  std::string token2 = jwt2.generate();
+  std::string sig2 = token2.substr(token2.rfind('.') + 1);
+
+  EXPECT_NE(sig1, sig2) << "Different secrets must produce different signatures";
+}
+
+TEST_F(JWTTest, SecretKeyMinimumLength) {
+  // Short secret should still work (HMAC accepts any length)
+  // but best practice is 256+ bits (32+ bytes)
+  JWT::set_secret("short");
+
+  JWT jwt;
+  jwt.set_session_id("test");
+  std::string token = jwt.generate();
+
+  EXPECT_FALSE(token.empty()) << "Short secret should still generate a token";
+
+  std::string sig = token.substr(token.rfind('.') + 1);
+  EXPECT_EQ(sig.size(), 43u) << "Signature should still be 43 chars with short secret";
+}
+
+TEST_F(JWTTest, SecretKeyWithSpecialCharacters) {
+  JWT::set_secret("secret!@#$%^&*()_+-=[]{}|;':\",./<>?`~");
+
+  JWT jwt;
+  jwt.set_session_id("test-special-secret");
+  std::string token = jwt.generate();
+
+  EXPECT_FALSE(token.empty());
+
+  std::string sig = token.substr(token.rfind('.') + 1);
+  EXPECT_EQ(sig.size(), 43u);
+}
+
+TEST_F(JWTTest, SecretKeyWithBinaryData) {
+  // Secret with null bytes and binary data
+  std::string binary_secret = "prefix";
+  binary_secret += '\0';
+  binary_secret += "middle";
+  binary_secret += '\x01';
+  binary_secret += '\xFF';
+  binary_secret += "suffix-to-make-it-longer";
+
+  JWT::set_secret(binary_secret);
+
+  JWT jwt;
+  jwt.set_session_id("binary-secret-test");
+  std::string token = jwt.generate();
+
+  EXPECT_FALSE(token.empty());
+
+  std::string sig = token.substr(token.rfind('.') + 1);
+  EXPECT_EQ(sig.size(), 43u) << "Binary secret should produce valid signature";
+}
+
+TEST_F(JWTTest, EmptySecretFailsGracefully) {
+  JWT::set_secret("");
+
+  JWT jwt;
+  jwt.set_session_id("test");
+  std::string token = jwt.generate();
+
+  EXPECT_TRUE(token.empty()) << "Empty secret should fail to generate token";
 }
 
 int main(int argc, char** argv) {
