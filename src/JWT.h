@@ -5,6 +5,13 @@
 #include <vector>
 #include <optional>
 #include <string_view>
+
+#ifdef GGJWT_DEBUG
+namespace voex::JWTDebug {
+  struct EncodeOp;
+}
+#endif
+
 namespace voex{
 class JWT {
 public:  
@@ -33,6 +40,9 @@ private:
   std::optional<std::string> compute_hmac_sha256(std::string_view msg);
   std::string base64url_encode(std::string_view data);
   std::string build_payload();
+#ifdef GGJWT_DEBUG
+  JWTDebug::EncodeOp base64url_encode_debug(std::string_view data);
+#endif
   inline static std::string secret_{};
   std::string session_id_{};
 };

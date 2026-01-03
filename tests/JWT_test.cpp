@@ -5,6 +5,51 @@
 
 using namespace voex;
 
+// Helper function to decode base64url for testing round-trips
+std::string base64url_decode(std::string_view encoded) {
+  static const std::string charset = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  std::string result;
+  
+  if (encoded.empty()) return result;
+  
+  // Build reverse lookup table
+  int lookup[256];
+  for (int i = 0; i < 256; ++i) lookup[i] = -1;
+  for (size_t i = 0; i < charset.size(); ++i) {
+    lookup[static_cast<unsigned char>(charset[i])] = static_cast<int>(i);
+  }
+  
+  // Process 4 characters at a time → 3 bytes
+  size_t i = 0;
+  while (i < encoded.size()) {
+    int sextet[4] = {0, 0, 0, 0};
+    size_t count = 0;
+    
+    // Gather up to 4 sextets
+    while (count < 4 && i < encoded.size()) {
+      int val = lookup[static_cast<unsigned char>(encoded[i++])];
+      if (val >= 0) {
+        sextet[count++] = val;
+      }
+    }
+    
+    if (count >= 2) {
+      // First byte: sextet[0] << 2 | sextet[1] >> 4
+      result += static_cast<char>((sextet[0] << 2) | (sextet[1] >> 4));
+    }
+    if (count >= 3) {
+      // Second byte: (sextet[1] & 0x0f) << 4 | sextet[2] >> 2
+      result += static_cast<char>(((sextet[1] & 0x0f) << 4) | (sextet[2] >> 2));
+    }
+    if (count >= 4) {
+      // Third byte: (sextet[2] & 0x03) << 6 | sextet[3]
+      result += static_cast<char>(((sextet[2] & 0x03) << 6) | sextet[3]);
+    }
+  }
+  
+  return result;
+}
+
 class JWTTest : public ::testing::Test {
 protected:
   void SetUp() override {
@@ -191,6 +236,91 @@ TEST_F(JWTTest, MultipleGenerateCalls) {
   std::string header1 = token1.substr(0, token1.find('.'));
   std::string header2 = token2.substr(0, token2.find('.'));
   EXPECT_EQ(header1, header2) << "Headers should remain consistent across generate calls";
+}
+
+// Round-trip tests: encode → decode → compare with original
+
+TEST_F(JWTTest, RoundTripHeader) {
+  std::string original_header = R"({"alg":"HS256","typ":"JWT"})";
+  std::string encoded_header = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9";
+  
+  std::string decoded = base64url_decode(encoded_header);
+  
+  EXPECT_EQ(original_header, decoded) << "Decoded header should match original JSON";
+}
+
+TEST_F(JWTTest, RoundTripHeaderFromToken) {
+  JWT jwt;
+  jwt.set_session_id("test-roundtrip");
+  std::string token = jwt.generate();
+  
+  std::string encoded_header = token.substr(0, token.find('.'));
+  std::string decoded_header = base64url_decode(encoded_header);
+  
+  std::string expected_header = R"({"alg":"HS256","typ":"JWT"})";
+  EXPECT_EQ(expected_header, decoded_header) << "Decoded header from token should match expected JSON";
+}
+
+TEST_F(JWTTest, RoundTripPayloadContainsSessionId) {
+  JWT jwt;
+  jwt.set_session_id("my-test-session-xyz");
+  std::string token = jwt.generate();
+  
+  size_t first_dot = token.find('.');
+  size_t second_dot = token.find('.', first_dot + 1);
+  std::string encoded_payload = token.substr(first_dot + 1, second_dot - first_dot - 1);
+  
+  std::string decoded_payload = base64url_decode(encoded_payload);
+  
+  // Payload should contain the session ID
+  EXPECT_NE(decoded_payload.find("my-test-session-xyz"), std::string::npos) 
+      << "Decoded payload should contain the session ID. Got: " << decoded_payload;
+}
+
+TEST_F(JWTTest, RoundTripPayloadContainsIat) {
+  JWT jwt;
+  jwt.set_session_id("session-iat-test");
+  std::string token = jwt.generate();
+  
+  size_t first_dot = token.find('.');
+  size_t second_dot = token.find('.', first_dot + 1);
+  std::string encoded_payload = token.substr(first_dot + 1, second_dot - first_dot - 1);
+  
+  std::string decoded_payload = base64url_decode(encoded_payload);
+  
+  // Payload should contain "iat" field
+  EXPECT_NE(decoded_payload.find("\"iat\":"), std::string::npos) 
+      << "Decoded payload should contain iat field. Got: " << decoded_payload;
+}
+
+TEST_F(JWTTest, RoundTripPayloadIsValidJson) {
+  JWT jwt;
+  jwt.set_session_id("json-test");
+  std::string token = jwt.generate();
+  
+  size_t first_dot = token.find('.');
+  size_t second_dot = token.find('.', first_dot + 1);
+  std::string encoded_payload = token.substr(first_dot + 1, second_dot - first_dot - 1);
+  
+  std::string decoded_payload = base64url_decode(encoded_payload);
+  
+  // Basic JSON structure check: starts with { and ends with }
+  EXPECT_FALSE(decoded_payload.empty());
+  EXPECT_EQ(decoded_payload.front(), '{') << "Payload should start with {";
+  EXPECT_EQ(decoded_payload.back(), '}') << "Payload should end with }";
+}
+
+TEST_F(JWTTest, SignatureHas43Characters) {
+  JWT jwt;
+  jwt.set_session_id("signature-length-test");
+  std::string token = jwt.generate();
+  
+  size_t second_dot = token.rfind('.');
+  std::string signature = token.substr(second_dot + 1);
+  
+  // HMAC-SHA256 produces 32 bytes = 256 bits
+  // Base64url: ceil(256/6) = 43 characters
+  EXPECT_EQ(signature.size(), 43u) << "Signature should be 43 characters for HS256";
 }
 
 int main(int argc, char** argv) {
