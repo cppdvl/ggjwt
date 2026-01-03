@@ -19,7 +19,7 @@
 #include <iomanip>
 #include <vector>
 
-namespace voex::JWTDebug {
+namespace gg::JWTDebug {
   struct EncodeStep {
     int index;
     uintptr_t addr_optr;
@@ -138,7 +138,7 @@ namespace voex::JWTDebug {
 }
 #endif
 
-namespace voex::JWTMAC256{
+namespace gg::JWTMAC256{
 #ifndef USE_OPENSSL_1
   static EVP_MAC* mac = EVP_MAC_fetch(nullptr, "hmac", nullptr);
 #endif
@@ -146,7 +146,7 @@ namespace voex::JWTMAC256{
 }
 
 
-std::optional<std::string> voex::JWT::compute_hmac_sha256(std::string_view msg){
+std::optional<std::string> gg::JWT::compute_hmac_sha256(std::string_view msg){
 
   // Provide error handling
   if (secret_.empty() || msg.empty()) return std::nullopt;
@@ -206,9 +206,9 @@ std::optional<std::string> voex::JWT::compute_hmac_sha256(std::string_view msg){
 }
 
 #ifdef GGJWT_DEBUG
-voex::JWTDebug::EncodeOp voex::JWT::base64url_encode_debug(std::string_view data)
+gg::JWTDebug::EncodeOp gg::JWT::base64url_encode_debug(std::string_view data)
 {
-  voex::JWTDebug::EncodeOp op;
+  gg::JWTDebug::EncodeOp op;
   op.input = std::string(data);
 
   std::string charset {"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"};
@@ -243,7 +243,7 @@ voex::JWTDebug::EncodeOp voex::JWT::base64url_encode_debug(std::string_view data
 }
 #endif
 
-std::string voex::JWT::base64url_encode(std::string_view data){
+std::string gg::JWT::base64url_encode(std::string_view data){
 
   auto pdata = reinterpret_cast<const unsigned char*>(data.data());
 
@@ -261,22 +261,24 @@ std::string voex::JWT::base64url_encode(std::string_view data){
   return acc;
 }
 
-std::string voex::JWT::build_payload(){
+std::string gg::JWT::build_payload(){
   std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
   std::int64_t now_sec = std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
-  std::string payload = R"({"iat":epoch, "sid":"session_id"})";
+  std::string payload = R"({"iat":epoch,"eid":"execution_id","uid":"user_id","aid":"application_id"})";
   std::stringstream ssepoch;ssepoch << now_sec;
   payload = std::regex_replace(payload, std::regex("epoch"), ssepoch.str());
-  payload = std::regex_replace(payload, std::regex("session_id"), session_id_);
+  payload = std::regex_replace(payload, std::regex("execution_id"), execution_id_);
+  payload = std::regex_replace(payload, std::regex("user_id"), user_id_);
+  payload = std::regex_replace(payload, std::regex("application_id"), application_id_);
   return payload;
 }
 
-std::string voex::JWT::generate()
+std::string gg::JWT::generate()
 {
 #ifdef GGJWT_DEBUG
   JWTDebug::DebugLog log;
 
-  auto header_op = base64url_encode_debug(voex::JWTMAC256::header);
+  auto header_op = base64url_encode_debug(gg::JWTMAC256::header);
   auto encoded_header = header_op.output;
   log.encode_header = std::move(header_op);
 
@@ -305,7 +307,7 @@ std::string voex::JWT::generate()
 
   return token;
 #else
-  auto encoded_header     = base64url_encode(voex::JWTMAC256::header);
+  auto encoded_header     = base64url_encode(gg::JWTMAC256::header);
   auto enc_payload        = base64url_encode(build_payload());
   auto enc_header_payload = encoded_header + "." + enc_payload;
 

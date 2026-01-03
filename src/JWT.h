@@ -7,12 +7,12 @@
 #include <string_view>
 
 #ifdef GGJWT_DEBUG
-namespace voex::JWTDebug {
+namespace gg::JWTDebug {
   struct EncodeOp;
 }
 #endif
 
-namespace voex{
+namespace gg{
 class JWT {
 public:  
   /**
@@ -23,11 +23,25 @@ public:
     secret_ = secret;
   }
   /**
-   * @brief Set the session ID for the JWT
-   * @param session_id The session ID to set
+   * @brief Set the execution ID for the JWT
+   * @param execution_id The execution ID to set
    */
-  void set_session_id(std::string_view session_id){
-    session_id_ = session_id; 
+  void set_execution_id(std::string_view execution_id){
+    execution_id_ = execution_id; 
+  }
+  /**
+   * @brief Set the user ID for the JWT
+   * @param user_id The user ID to set
+   */
+  void set_user_id(std::string_view user_id){
+    user_id_ = user_id;
+  }
+  /**
+   * @brief Set the application ID for the JWT
+   * @param application_id The application ID to set
+   */
+  void set_application_id(std::string_view application_id){
+    application_id_ = application_id;
   }
 
   /**
@@ -44,7 +58,9 @@ private:
   JWTDebug::EncodeOp base64url_encode_debug(std::string_view data);
 #endif
   inline static std::string secret_{};
-  std::string session_id_{};
+  std::string execution_id_{};
+  std::string user_id_{};
+  std::string application_id_{};
 };
 
 

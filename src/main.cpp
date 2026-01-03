@@ -8,7 +8,7 @@
   #include <iostream>
 #endif
 
-using namespace voex;
+using namespace gg;
 
 int main()
 {

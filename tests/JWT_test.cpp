@@ -3,7 +3,7 @@
 #include <string>
 #include <regex>
 
-using namespace voex;
+using namespace gg;
 
 // Helper function to decode base64url for testing round-trips
 std::string base64url_decode(std::string_view encoded) {
