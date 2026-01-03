@@ -6,8 +6,13 @@
 #include <numeric>
 #include <sstream>
 #include <algorithm>
+
 #include <openssl/evp.h>
+#ifdef USE_OPENSSL_1
+#include <openssl/hmac.h>
+#else
 #include <openssl/params.h>
+#endif
 
 #ifdef GGJWT_DEBUG
 #include <fstream>
@@ -134,9 +139,10 @@ namespace voex::JWTDebug {
 #endif
 
 namespace voex::JWTMAC256{
+#ifndef USE_OPENSSL_1
   static EVP_MAC* mac = EVP_MAC_fetch(nullptr, "hmac", nullptr);
+#endif
   static std::string header = R"({"alg":"HS256","typ":"JWT"})";
-
 }
 
 
@@ -145,35 +151,49 @@ std::optional<std::string> voex::JWT::compute_hmac_sha256(std::string_view msg){
   // Provide error handling
   if (secret_.empty() || msg.empty()) return std::nullopt;
 
-  // Create MAC
+#ifdef USE_OPENSSL_1
+  // OpenSSL 1.x implementation
+  std::array<unsigned char, EVP_MAX_MD_SIZE> out{};
+  unsigned int out_len = 0;
+
+  HMAC_CTX* ctx = HMAC_CTX_new();
+  if (!ctx) return std::nullopt;
+
+  bool success = (HMAC_Init_ex(ctx, secret_.data(), static_cast<int>(secret_.size()), EVP_sha256(), nullptr) == 1) &&
+                 (HMAC_Update(ctx, reinterpret_cast<const unsigned char*>(msg.data()), msg.size()) == 1) &&
+                 (HMAC_Final(ctx, out.data(), &out_len) == 1);
+
+  HMAC_CTX_free(ctx);
+
+  if (!success) return std::nullopt;
+
+  std::string outacc{ reinterpret_cast<const char*>(out.data()), 32 };
+#else
+  // OpenSSL 3.x implementation
   auto mac = EVP_MAC_fetch(nullptr, "hmac", nullptr);
   if (!mac) return std::nullopt;
 
-  // Create CTX
   EVP_MAC_CTX* ctx = EVP_MAC_CTX_new(mac);
   if (!ctx) {
     return std::nullopt;
   }
 
-  // Digest for SHA256 (what's digest? no f clue)
   OSSL_PARAM params[2];
   char sha256[] = "SHA256";
   params[0] = OSSL_PARAM_construct_utf8_string("digest", sha256, 0);
   params[1] = OSSL_PARAM_construct_end();
 
-  // Fill the answer
   std::array<std::uint8_t, 32> out{};
   size_t out_len = 0;
 
-  // Initialize context and update it
-  bool success =  (EVP_MAC_init(ctx, (const unsigned char*)secret_.data(), secret_.size(), params) == 1) &&
-                  (EVP_MAC_update(ctx, (const unsigned char*)msg.data(), msg.size()) == 1) &&
-                  (EVP_MAC_final(ctx, out.data(), &out_len, out.size()) == 1);
+  bool success = (EVP_MAC_init(ctx, (const unsigned char*)secret_.data(), secret_.size(), params) == 1) &&
+                 (EVP_MAC_update(ctx, (const unsigned char*)msg.data(), msg.size()) == 1) &&
+                 (EVP_MAC_final(ctx, out.data(), &out_len, out.size()) == 1);
 
   if (!success) return std::nullopt;
 
-  // signature string
   std::string outacc{ reinterpret_cast<const char*>(out.data()), out.size() };
+#endif
 
 #ifdef GGJWT_DEBUG
   if (JWTDebug::logging_enabled) {
